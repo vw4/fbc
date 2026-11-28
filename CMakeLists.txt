@@ -23,9 +23,13 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
 project(fbc C)
 
-set(PROG_STR usbasp)
-set(MCU attiny85)
+set(MCU attiny412)
+# 16 MHz oscillator (OSCCFG fuse) / 16, see setup_clock()
 set(F_CPU 1000000UL)
+
+set(PROG_STR serialupdi CACHE STRING "avrdude programmer")
+set(UPDI_PORT COM3 CACHE STRING "serial port of the UPDI programmer")
+set(AVRDUDE avrdude -c ${PROG_STR} -P ${UPDI_PORT} -p ${MCU})
 
 if (NOT CMAKE_BUILD_TYPE)
         set(CMAKE_BUILD_TYPE Debug)
@@ -42,6 +46,10 @@ add_executable(${PROJECT_NAME}.elf
         src/channel.h
         src/events.c
         src/events.h
+        src/gesture.c
+        src/gesture.h
+        src/settings.c
+        src/settings.h
 )
 
 target_compile_definitions(${PROJECT_NAME}.elf PRIVATE F_CPU=${F_CPU})
@@ -73,11 +81,30 @@ add_custom_command(TARGET ${PROJECT_NAME}.elf POST_BUILD
 
 add_custom_target(flash
         DEPENDS ${PROJECT_NAME}.elf
-        COMMAND avrdude -c ${PROG_STR} -p ${MCU} -U flash:w:${PROJECT_NAME}.hex:i
-        COMMENT "flashes the hex file onto the MCU"
+        COMMAND ${AVRDUDE} -U flash:w:${PROJECT_NAME}.hex:i
+        COMMENT "flashes the hex file onto the MCU over UPDI"
+        USES_TERMINAL
+        VERBATIM
 )
 
+# WDTCFG   0x00  watchdog off
+# BODCFG   0x46  brown-out detection at 2.6 V: enabled when active, sampled at 1 kHz in sleep
+# OSCCFG   0x01  16 MHz oscillator
+# TCD0CFG  0x00  TCD0 outputs off
+# SYSCFG0  0xF7  no CRC, PA0 stays UPDI (do not change), EEPROM kept on chip erase
+# SYSCFG1  0x07  64 ms start-up time
+# APPEND, BOOTEND  0x00  no boot section
 add_custom_target(fuses
-        COMMAND avrdude -c ${PROG_STR} -p ${MCU} lfuse:w:0x62:m -U hfuse:w:0xdf:m -U efuse:w:0xff:m
-        COMMENT "sets the fuses on the MCU"
+        COMMAND ${AVRDUDE}
+                -U wdtcfg:w:0x00:m
+                -U bodcfg:w:0x46:m
+                -U osccfg:w:0x01:m
+                -U tcd0cfg:w:0x00:m
+                -U syscfg0:w:0xF7:m
+                -U syscfg1:w:0x07:m
+                -U append:w:0x00:m
+                -U bootend:w:0x00:m
+        COMMENT "sets the fuses on the MCU over UPDI"
+        USES_TERMINAL
+        VERBATIM
 )

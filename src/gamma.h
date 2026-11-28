@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
-uint8_t get_gamma(uint8_t value);
+// full brightness, 11 bit
+#define PWM_MAX 2047
+
+uint16_t get_gamma(uint8_t value);
 
 #endif //FBC_GAMMA_H
